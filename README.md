@@ -1,66 +1,484 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Multi-Tenant Marketplace API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+An API-first, multi-tenant marketplace backend built with Laravel. A platform
+operator (super admin) hosts multiple tenants; each tenant has its own admin,
+service providers, customers, categories, services, coupons, commission and
+VAT settings, orders, invoices, and wallet history — all in one shared
+database, separated by `tenant_id`.
 
-## About Laravel
+The project covers the full commercial loop of a services marketplace:
+tenant onboarding on a subscription plan, a tenant-scoped service catalog,
+order pricing with commission/VAT/discounts, Stripe and offline payments,
+wallet settlement between provider, tenant, and platform, refunds, PDF
+invoices, notifications, support tickets, audit logs, and role-based
+dashboards.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+> **Status:** backend/API project. There is no bundled frontend UI beyond
+> Laravel's default welcome page and Vite asset scaffolding; the API is
+> designed to be consumed by a separate web or mobile client.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Highlights
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Shared-database multi-tenancy** — tenant-owned models use a
+  `BelongsToTenant` trait with a global `TenantScope`; the current tenant is
+  held in a `TenantContext` and resolved by middleware (super admins select a
+  tenant with the `X-Tenant-ID` header, tenant admins are matched against
+  their tenant's domain).
+- **Four roles** — `super_admin`, `tenant_admin`, `service_provider`, and
+  `customer`, authorized through Laravel policies and gates.
+- **Tenant subscriptions** — subscription plans, tenant registration with a
+  plan, renewal/cancellation, expiry reminders with a grace period, and
+  scheduled expiration.
+- **Service catalog** — tenant-scoped categories and services with search and
+  price filtering, pagination, and up to five uploaded images per service
+  (stored on the public disk, with a main-image flag).
+- **Order pricing engine** — base price + tenant commission, minus coupon
+  discount, plus VAT, with each component stored on the order.
+- **Two payment paths** — Stripe PaymentIntents (card) and offline payment
+  requests that an admin approves manually, unified behind a payment adapter
+  interface (`StripeAdapter` / `OfflineAdapter`).
+- **Wallet settlement** — a paid order creates pending wallet transactions
+  for the provider, the tenant, and the platform; a scheduled job releases
+  them and marks the order settled.
+- **Refunds** — refund requests within a 15-day window, approval flow,
+  reversing wallet entries, invoice deactivation, and coupon-usage rollback.
+- **Invoices** — an invoice is created when a payment completes, and its PDF
+  is generated asynchronously by a queued job using DomPDF.
+- **Events, queues, and notifications** — domain events (order created/paid,
+  refund requested/processed, tenant registered, subscription updated,
+  support ticket created, …) drive queued listeners that send mail, database,
+  and broadcast-channel notifications.
+- **Support tickets and audit logs** — tickets with a tenant snapshot, plus
+  model-level audit logging of create/update/delete actions with
+  before/after diffs.
+- **Role dashboards** — summary cards, charts, and recent-activity tables for
+  super admin, tenant admin, service provider, and customer.
 
-## Learning Laravel
+## Roles
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+| Role | Scope | Typical responsibilities |
+| --- | --- | --- |
+| `super_admin` | Whole platform | Subscription plans, tenant subscriptions, tenant admins, offline subscription payments, audit logs, platform dashboard |
+| `tenant_admin` | One tenant | Providers/customers of the tenant, categories, services, coupons, commission/VAT rates, offline order payments, refunds, tenant dashboard |
+| `service_provider` | One tenant | Own services, own orders, provider wallet and dashboard |
+| `customer` | One tenant | Browsing the tenant catalog, placing and paying for orders, refund requests, invoices, customer dashboard |
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Core Workflows
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 1. Tenant onboarding and subscription
 
-## Laravel Sponsors
+1. A super admin creates subscription plans (`name`, `price`,
+   `duration_in_days`).
+2. A tenant registers with its name/domain and a chosen plan, paying by
+   Stripe or offline. Tenant and subscription are created in a database
+   transaction; free plans activate immediately, paid plans stay `pending`
+   until payment completes.
+3. A tenant admin account is registered for the tenant.
+4. Subscriptions can be renewed or cancelled. A daily scheduled task sends
+   expiry reminders (3 days ahead, with a 5-day grace period) and expires
+   subscriptions after the grace period.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### 2. Catalog and ordering
 
-### Premium Partners
+1. Tenant admins/providers manage categories and services (with images);
+   commission and VAT rates are configured per tenant, and coupons can be
+   created per tenant and optionally linked to a service.
+2. A customer places an order for a service in their tenant. The price is
+   calculated server-side:
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+   ```text
+   commission = base_price × commission_rate%
+   subtotal   = base_price + commission
+   discount   = coupon discount on subtotal (percentage or fixed, capped)
+   vat        = (subtotal − discount) × vat_rate%
+   total      = subtotal − discount + vat        (× quantity)
+   ```
 
-## Contributing
+3. The order and its item are stored with the full price breakdown and start
+   as `pending` / unpaid. Paid, completed, or refunded orders can no longer
+   be deleted, and their quantity/payment method can no longer change.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 3. Payment and settlement
 
-## Code of Conduct
+- **Stripe:** the client creates a PaymentIntent for an order or a
+  subscription, confirms it with Stripe.js using the returned client secret,
+  and Stripe calls the webhook. On `payment_intent.succeeded` the payment,
+  order/subscription, coupon usage, wallet entries, invoice, and
+  notifications are processed from the PaymentIntent metadata
+  (`type` = `order` or `subscription`, `reference_id`, `tenant_id`).
+- **Offline:** the customer (for an order) or tenant admin (for a
+  subscription) submits an offline payment request with contact details; an
+  admin reviews pending requests and marks them paid, which activates the
+  subscription or pays the order through the same completion flow.
+- **Settlement:** paying an order records pending wallet transactions for
+  the provider (base price minus discount), the tenant (the remaining
+  share), and the platform (full amount). A scheduler task releases pending
+  transactions and marks the order `settled`.
+- **Invoice:** payment completion triggers invoice creation and a queued
+  `GenerateInvoicePdf` job that renders a Blade template to PDF and stores
+  it under `invoices/{tenant_id}/`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### 4. Refunds and support
 
-## Security Vulnerabilities
+- A customer can request a refund within 15 days of payment; a tenant admin
+  or super admin approves it. Processing reverses the wallet entries,
+  deactivates the invoice, rolls back coupon usage, and zeroes the order
+  amounts inside a transaction.
+- Customers, providers, and tenant admins can open support tickets; tenant
+  admins see their tenant's tickets and super admins see all tickets.
+  Ticket creation notifies the relevant admins and confirms to the
+  submitter.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Modules
 
-## License
+| Area | What it includes |
+| --- | --- |
+| Auth & profile | Customer/provider registration, login/logout, password reset, profile view/update/delete |
+| Tenancy | Tenants, tenant admins, tenant resolution middleware, tenant scoping |
+| Subscriptions | Plans, tenant subscriptions, renewal/cancellation, reminders, expiry |
+| Catalog | Categories, services with images, search/price filters |
+| Pricing | Commission rates, VAT rates, coupons and coupon usage |
+| Orders | Order CRUD, my-orders, refund request/approval |
+| Payments | Stripe PaymentIntents, offline requests and approval, payment history, webhooks |
+| Wallet | Provider/tenant/platform transactions, scheduled release, settlement status |
+| Invoices | Invoice listing/details, queued PDF generation |
+| Engagement | Notifications (list, unread count, mark read), support tickets |
+| Admin | User management, dashboards for all four roles, audit log search |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Architecture
+
+The codebase follows a layered structure with repository interfaces bound in
+the service container:
+
+```text
+HTTP request
+  → middleware (Sanctum auth, tenant resolution, throttling: 60 req/min)
+  → controller (validation, policy authorization)
+  → service (business rules, transactions, domain events)
+  → repository interface → Eloquent repository
+  → model (tenant scope, audit-log trait, relationships)
+
+Domain events → queued listeners → notifications / invoice generation
+Scheduler     → subscription reminders & expiry, wallet release
+```
+
+- **Controllers** (`app/Http/Controllers/Api`) are grouped by audience:
+  `SuperAdmin`, `Tenant`, `Customer`, and `ServiceProvider`, plus shared
+  controllers for auth, invoices, wallet, support, and notifications.
+- **Services** (`app/Services`) hold the business logic: orders, payments,
+  refunds, wallet, invoices, subscriptions, coupons, dashboards, and more.
+- **Repositories** (`app/Repositories`) — 27 contracts with Eloquent
+  implementations, bound in `AppServiceProvider`.
+- **Policies** (`app/Policies`) — 14 policies covering services, orders,
+  coupons, categories, users, plans, commission/VAT, subscriptions,
+  invoices, payments, wallet, and support tickets, plus `isSuperAdmin` and
+  `manageTenant` gates.
+- **Multi-tenancy** — a single database; tenant-owned tables carry
+  `tenant_id` foreign keys. Models using `BelongsToTenant` are filtered by a
+  global scope and get `tenant_id` assigned on creation whenever a tenant
+  context is active; several controllers and services also check tenant
+  ownership explicitly.
+- **Events & queues** — events in `app/Events`, listeners in
+  `app/Listeners` (several queued), notifications in `app/Notifications`,
+  and a queued PDF job in `app/Jobs`. A `jobs` table migration is included
+  for the database queue driver.
+- **Audit logging** — an `AuditLogTrait` records create/update/delete
+  actions with before/after diffs (sensitive payload fields excluded).
+
+## Tech Stack
+
+Versions are the constraints declared in `composer.json` / `package.json`.
+
+| Layer | Technology |
+| --- | --- |
+| Language | PHP `^8.1` |
+| Framework | Laravel `^10.10` |
+| API auth | Laravel Sanctum `^3.3` (personal access tokens) |
+| Database | MySQL by default (`DB_CONNECTION=mysql`); one migration uses MySQL-specific `ENUM` alteration |
+| Payments | Stripe PHP SDK `^19.0` (PaymentIntents + webhooks) |
+| PDF | barryvdh/laravel-dompdf `^3.1` |
+| Mail | Laravel mail (SMTP by default); Resend transport available via `resend/resend-laravel ^1.0` |
+| Broadcasting | Pusher (`pusher/pusher-php-server ^7.2`, `pusher-js ^8.4`, Laravel Echo `^2.2`) — see limitations |
+| HTTP client | Guzzle `^7.2` |
+| Frontend assets | Vite `^5.0`, laravel-vite-plugin `^1.0`, Axios `^1.6` (scaffolding only) |
+| Testing | PHPUnit `^10.1`, Mockery `^1.4`, Faker `^1.9` |
+| Dev tools | Laravel Pint `^1.0`, Sail `^1.18`, Tinker `^2.8` |
+
+## Getting Started
+
+### Prerequisites
+
+- PHP 8.1+ with the extensions Laravel 10 requires (including `pdo_mysql`)
+- Composer
+- MySQL 8 (or MariaDB)
+- Node.js + npm (only if you want to build the Vite assets)
+- A Stripe account (test keys) for card payments
+- An SMTP server or Resend account for outgoing mail
+
+### Installation
+
+```bash
+git clone https://github.com/Fekryelsherif/Multi-Tenant-Marketplace.git
+cd Multi-Tenant-Marketplace
+
+composer install
+cp .env.example .env
+php artisan key:generate
+```
+
+Create a MySQL database, set the `DB_*` values in `.env` (see
+[Environment](#environment)), then run migrations:
+
+```bash
+php artisan migrate
+php artisan storage:link   # service images and invoice PDFs
+php artisan serve
+```
+
+Optionally seed sample tenants and an initial admin account:
+
+```bash
+php artisan db:seed
+```
+
+> The seeders create sample tenants and an admin user with credentials
+> defined in `database/seeders`. Review and change them before using the
+> seeded data anywhere beyond local development.
+
+### Background processes
+
+Queued listeners, notifications, and invoice PDF generation need a queue
+worker; subscription reminders/expiry and wallet release need the scheduler:
+
+```bash
+php artisan queue:work
+php artisan schedule:run   # or add schedule:run to cron every minute
+```
+
+For local development you can keep `QUEUE_CONNECTION=sync`, but
+`database` is recommended so queued work actually runs asynchronously
+(the `jobs` and `failed_jobs` tables are migrated).
+
+### Frontend assets (optional)
+
+```bash
+npm install
+npm run dev     # or: npm run build
+```
+
+## Environment
+
+`.env.example` covers the standard Laravel keys. The variables this project
+actually relies on:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `APP_KEY`, `APP_URL` | Yes | Application key and base URL |
+| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Yes | MySQL connection |
+| `QUEUE_CONNECTION` | Yes | `database` recommended (`sync` for quick local runs) |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | For mail | Password resets and email notifications |
+| `RESEND_API_KEY` | If `MAIL_MAILER=resend` | Resend mail transport |
+| `STRIPE_SECRET`, `STRIPE_PUBLIC`, `STRIPE_WEBHOOK_SECRET` | For Stripe | PaymentIntents and webhook handling |
+| `BROADCAST_DRIVER`, `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, `PUSHER_APP_CLUSTER` | Optional | Broadcast notifications via Pusher |
+| `SANCTUM_STATEFUL_DOMAINS` | Optional | Only for cookie-based SPA authentication |
+
+Note: the `STRIPE_*` and `RESEND_API_KEY` keys are read from config but are
+not present in `.env.example` — add them manually.
+
+For Stripe webhooks in local development, forward events to the webhook
+endpoint, e.g. with the Stripe CLI:
+
+```bash
+stripe listen --forward-to http://localhost:8000/api/webhook/orders/stripe
+```
+
+## Authentication & Tenant Context
+
+- Register as a customer or provider, then log in to receive a Sanctum
+  personal access token. Send it as `Authorization: Bearer <token>` on
+  protected endpoints. Logout deletes the current token.
+- Password reset is a three-step API flow: request a reset link by email,
+  verify the emailed token to receive a short-lived reset token, then submit
+  the new password with that reset token as the bearer token.
+- **Super admins** act inside a tenant by sending an `X-Tenant-ID` header;
+  requests without it (outside exempt routes) are rejected.
+- **Tenant admins** are matched to their tenant by request host: the
+  tenant's `domain` must equal the host the API is called on, so tenant
+  domains need to resolve to the application (locally, e.g. via your hosts
+  file).
+
+## API Overview
+
+All endpoints are under the `/api` prefix. Most require a Sanctum token;
+public endpoints are marked *(public)*. CRUD resources support the usual
+`GET` (list/show), `POST`, `PUT`, and `DELETE` verbs unless noted.
+
+### Auth & profile
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/auth/register/customer` *(public)* | Register a customer |
+| POST | `/auth/register/provider` *(public)* | Register a service provider |
+| POST | `/auth/login` *(public)* | Log in, returns user + token |
+| POST | `/auth/logout` | Log out (revokes current token) |
+| POST | `/auth/forgot-password` *(public)* | Send password reset link |
+| GET | `/auth/reset-password/verify` *(public)* | Verify reset token, returns reset session token |
+| POST | `/auth/reset-password` *(public)* | Set a new password |
+| GET / PUT / DELETE | `/profile` | View, update, or delete own profile |
+
+### Tenants & subscriptions
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/tenants/register` *(public)* | Register a tenant with a subscription plan |
+| POST | `/tenants/register-admin` *(public)* | Register a tenant admin |
+| POST | `/tenants/{subscription}/renew` | Renew a subscription |
+| POST | `/tenants/{subscription}/cancel` | Cancel a subscription |
+| GET / POST / PUT / DELETE | `/subscription-plans[/{id}]` | Manage subscription plans (super admin) |
+| GET / PATCH / DELETE | `/admin/tenant-subscriptions[/{id}]` | List subscriptions, update status/payment status (super admin) |
+| POST | `/tenants/offline-request` | Offline payment request for a subscription |
+| GET | `/admin/offline-payments` | Pending offline subscription payments |
+| POST | `/admin/offline-payments/{id}/mark-paid` | Approve an offline subscription payment |
+| POST | `/payments/createPaymentIntent` | Create Stripe intent for a subscription |
+| POST | `/payments/verifyPayment` · `/payments/confirmPayment` | Verify / confirm a subscription payment |
+
+### Catalog & pricing
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET / POST / PUT / DELETE | `/categories[/{id}]` | Tenant categories |
+| GET / POST / PUT / DELETE | `/services[/{id}]` | Tenant services (`search`, `min_price`, `max_price`, `per_page` filters; image uploads) |
+| GET / POST / PUT / DELETE | `/coupons[/{id}]` | Coupons, plus `GET /coupons/{id}/usage` |
+| GET / POST / PUT / DELETE | `/commission-rates[/{id}]` | Tenant commission rates |
+| GET / POST / PUT / DELETE | `/vats[/{id}]` | Tenant VAT rates |
+
+### Orders & payments
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET / POST | `/tenant/orders` | List orders (scoped by role) / create order |
+| GET / PUT / DELETE | `/tenant/orders/{order}` | Order details, update, delete |
+| GET | `/tenant/my-orders` | Current customer's orders |
+| POST | `/tenant/orders/{order}/request-refund` | Request a refund |
+| POST | `/tenant/orders/{order}/approve-refund` | Approve/process a refund |
+| POST | `/payments/orders/payment-intent/create` | Create Stripe intent for an order |
+| POST | `/payments/orders/payment-intent/confirm` | Get client secret to confirm an order payment |
+| POST | `/offline-payments/orders` | Offline payment request for an order |
+| GET | `/tenant-admin/offline-payments/orders` | Pending offline order payments |
+| POST | `/tenant-admin/offline-payments/{id}/mark-paid` | Approve an offline order payment |
+| POST | `/webhook/orders/stripe` *(public)* | Stripe webhook (orders and subscriptions) |
+| GET | `/payments/tenant/payment-history` | Tenant payment history |
+| GET | `/payments/payment-methods` | Available payment methods |
+
+A second Stripe webhook route is also registered at `POST /webhooks/stripe`
+(web routes, CSRF-exempt) and handles the same order/subscription events.
+
+### Wallet, invoices, dashboards, support
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/transactions/wallet` | Current user's wallet |
+| GET | `/transactions/wallet/tenant` | Tenant wallet history |
+| GET | `/transactions/wallet/provider` | Provider wallet history |
+| GET | `/tenant/invoices[/{id}]` | Invoices visible to the current user |
+| GET | `/admin/dashboard` | Super admin dashboard |
+| GET | `/tenant-admin/dashboard` | Tenant admin dashboard |
+| GET | `/service-provider/dashboard` | Provider dashboard |
+| GET | `/customer/dashboard` | Customer dashboard |
+| GET / POST / PUT / DELETE | `/admin-users[/{id}]`, `/admin/tenant-admins[/{id}]` | Manage tenant users / tenant admins |
+| POST / GET | `/support`, `/support/tenant-admin`, `/support/my`, `/support/tenant`, `/support/admin/list-tickets`, `/support/{id}` | Support tickets |
+| GET / POST | `/notifications`, `/notifications/unread`, `/notifications/unread-count`, `/notifications/{id}/read`, `/notifications/read-all` | Database notifications |
+| GET | `/super-admin/audit-logs` | Search audit logs |
+
+### Example requests
+
+Log in:
+
+```bash
+curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "user@example.com", "password": "your-password"}'
+```
+
+Register a tenant on a plan:
+
+```bash
+curl -X POST http://localhost:8000/api/tenants/register \
+  -H "Content-Type: application/json" \
+  -d '{
+        "tenant": {"name": "Acme Services", "domain": "acme.example.test"},
+        "plan_id": 1,
+        "payment_method": "stripe",
+        "auto_renew": false
+      }'
+```
+
+Create an order (price is calculated server-side):
+
+```bash
+curl -X POST http://localhost:8000/api/tenant/orders \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"service_id": 1, "quantity": 1, "payment_method": "stripe"}'
+```
+
+## Testing
+
+PHPUnit is configured (`phpunit.xml`, Unit and Feature suites), but the
+repository currently contains only Laravel's default example tests — there
+is no domain test coverage yet for tenancy, pricing, payments, or refunds.
+
+```bash
+php artisan test
+# or
+vendor/bin/phpunit
+```
+
+Note that the SQLite in-memory settings in `phpunit.xml` are commented out,
+so feature tests run against the configured database connection unless you
+adjust them.
+
+## Current Limitations
+
+- **Backend only** — no client application is included; responses are plain
+  JSON models/paginators (no API Resources or OpenAPI documentation yet).
+- **Test coverage** — only placeholder example tests; tenant isolation,
+  payment webhooks, and settlement should be covered before production use.
+- **Coupon redemption** — coupons are managed via CRUD and usage is tracked
+  after payment, but the order payload does not accept a coupon code; the
+  discount currently comes from a coupon linked to the ordered service.
+- **Gateway refunds** — refund processing records the internal wallet/invoice
+  reversal; it does not call the Stripe refund API.
+- **Currency handling** — amounts are created in EGP in the subscription and
+  order services while the payment-intent controllers use USD; currency
+  should be made consistent and configurable.
+- **Real-time broadcasting** — notifications declare a broadcast channel and
+  Pusher is configured, but `BroadcastServiceProvider` is commented out in
+  `config/app.php`, so real-time delivery needs enabling and testing.
+- **Settlement timing** — wallet release timing is effectively immediate
+  (about a minute); a configurable hold period would be needed for real
+  payout policies.
+- **Production hardening** — verify schema/code alignment and tenant-context
+  propagation (including queued jobs and non-admin roles) with integration
+  tests, and review seeded credentials, before deploying.
+
+## Roadmap
+
+- [ ] Feature tests for tenant isolation, pricing, Stripe webhooks
+      (including idempotency), offline approval, refunds, and settlement
+- [ ] Coupon-code redemption at checkout with validation
+- [ ] Stripe refund API integration and webhook event coverage beyond
+      `payment_intent.succeeded`
+- [ ] Consistent, configurable currency per tenant
+- [ ] API Resources, consistent response envelope, and OpenAPI/Swagger docs
+- [ ] Enable and test Pusher broadcasting end to end
+- [ ] Configurable wallet hold period and payout reporting
+- [ ] Consolidate the two Stripe webhook endpoints into one
+- [ ] CI pipeline (tests + Pint) and a Docker setup
+
+## Author
+
+**Ahmed Fekry** — Backend Developer (PHP / Laravel)
+
+- GitHub: [github.com/Fekryelsherif](https://github.com/Fekryelsherif)
+- LinkedIn: [linkedin.com/in/ahmed-fekry-7b862a217](https://www.linkedin.com/in/ahmed-fekry-7b862a217)
