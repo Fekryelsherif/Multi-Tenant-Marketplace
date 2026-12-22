@@ -108,7 +108,7 @@ class InvoiceService
         ]);
     }
 
-    if ($user->type === 'provider') {
+    if ($user->type === 'service_provider') {
         return $this->repo->paginate([
             'tenant_id' => $user->tenant_id,
             'provider_id' => $user->id,

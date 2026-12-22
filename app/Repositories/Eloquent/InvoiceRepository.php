@@ -37,6 +37,8 @@ class InvoiceRepository implements InvoiceRepositoryInterface
         if (!empty($filters['type'])) {
             $query->where('type', $filters['type']);
         }
+        if (!empty($filters['customer_id'])) $query->whereHas('order', fn($q) => $q->where('customer_id', $filters['customer_id']));
+        if (!empty($filters['provider_id'])) $query->whereHas('order', fn($q) => $q->where('provider_id', $filters['provider_id']));
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }

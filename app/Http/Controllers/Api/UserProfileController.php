@@ -17,7 +17,6 @@ class UserProfileController extends Controller
 
     public function show(Request $request)
     {
-        $this->mismatchProfile($request);
         return response()->json([
             'profile' => $this->service->getProfile($request->user()->id)
         ]);
@@ -25,7 +24,6 @@ class UserProfileController extends Controller
 
     public function update(Request $request)
     {
-         $this->mismatchProfile($request);
 
         $profile = $this->service->updateProfile(
             $request->user()->id,
@@ -40,29 +38,10 @@ class UserProfileController extends Controller
 
     public function delete(Request $request)
     {
-         $this->mismatchProfile($request);
         $this->service->deleteProfile($request->user()->id);
 
         return response()->json([
             'message' => 'Profile deleted successfully'
         ]);
-    }
-
-    public function mismatchProfile(Request $request){
-        if($request->user()->type != 'tenant_admin'){
-            return response()->json([
-                'message' => 'Only tenant admins can mark offline payments as paid'
-            ], 403);
-        }
-
-            $tenant = Tenant::find($request->user()->tenant_id);
-
-            if (!$tenant) {
-                abort(403, 'Tenant not found');
-            }
-
-            if ($tenant->domain !== $request->getHost()) {
-                abort(403, 'Tenant domain mismatch');
-            }
     }
 }

@@ -20,9 +20,6 @@ trait TenantDomainConfirmationTrait
                 abort(403, 'Tenant not found');
             }
 
-            if ($tenant->domain !== $request->getHost()) {
-                abort(403, 'Tenant domain mismatch');
-            }
 
             return (int)$tenant->id;
         }

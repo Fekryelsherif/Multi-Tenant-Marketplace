@@ -48,9 +48,8 @@ public function update(User $user, User $model): bool
 
     // tenant_admin يتم التحقق منه في Trait مسبقاً
     if ($user->type === 'tenant_admin') {
-        return true;
+        return $user->tenant_id === $model->tenant_id && in_array($model->type, ['service_provider','customer'], true);
     }
-
     return false;
 }
 
@@ -60,8 +59,8 @@ public function update(User $user, User $model): bool
         if ($user->type === 'super_admin') {
             return true;
         }
-        if ($user->type === 'tenant_admin' ) {
-            return true;
+        if ($user->type === 'tenant_admin') {
+            return $user->tenant_id === $model->tenant_id && in_array($model->type, ['service_provider','customer'], true);
         }
         return false;
     }

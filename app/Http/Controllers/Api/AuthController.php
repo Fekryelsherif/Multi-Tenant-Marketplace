@@ -34,12 +34,13 @@ protected function registerUser(Request $request, string $type)
         'fname' => 'required|string|max:255',
         'lname' => 'required|string|max:255',
         'email' => 'required|email|unique:users,email',
-        'password' => 'required|string|min:6|confirmed',
-        'tenant_id' => 'nullable|integer|exists:tenants,id',
+        'password' => 'required|string|min:8|confirmed',
+        'tenant_id' => 'required|integer|exists:tenants,id',
         'phone' => 'nullable|string',
     ]);
 
-    $tenant = TenantContext::get();
+    $tenant = \App\Models\Tenant::whereKey($payload['tenant_id'])->where('is_active', true)->first();
+    if (!$tenant) return response()->json(['message'=>'Tenant not found or inactive'],422);
 
     $user = User::create([
         'fname' => $payload['fname'],
@@ -47,7 +48,7 @@ protected function registerUser(Request $request, string $type)
         'email' => $payload['email'],
         'password' => Hash::make($payload['password']),
         'type' => $type,
-        'tenant_id' => $tenant->id ?? null,
+        'tenant_id' => $tenant->id,
         'phone' => $payload['phone'] ?? null,
     ]);
 
@@ -122,7 +123,7 @@ protected function registerUser(Request $request, string $type)
     //     $payload = $request->validate([
     //         'token' => 'required',
     //         'email' => 'required|email',
-    //         'password' => 'required|confirmed|min:6',
+    //         'password' => 'required|confirmed|min:8',
     //     ]);
 
     //     $status = Password::reset(
@@ -200,7 +201,7 @@ protected function registerUser(Request $request, string $type)
     public function resetPassword(Request $request)
     {
         $request->validate([
-            'password' => 'required|confirmed|min:6'
+            'password' => 'required|confirmed|min:8'
         ]);
 
         $resetToken = $request->bearerToken();

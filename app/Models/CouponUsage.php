@@ -3,12 +3,11 @@
 namespace App\Models;
 
 use App\Traits\AuditLogTrait;
-use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 class CouponUsage extends Model
 {
-    use BelongsToTenant , AuditLogTrait;
+    use AuditLogTrait;
         protected $fillable = ['coupon_id','order_id','user_id'];
    
 

@@ -16,7 +16,7 @@ class TenantAdminRegistrationService
             'lname' => $data['lname'],
             'email' => $data['email'],
             'password' => bcrypt($data['password']),
-             'phone' => $data['phone'],
+             'phone' => $data['phone'] ?? null,
             'type' => 'tenant_admin',
             'tenant_id' => $data['tenant_id'],
         ]);

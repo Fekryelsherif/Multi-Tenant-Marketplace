@@ -1,90 +1,33 @@
 <?php
-
 namespace App\Traits;
-
 use App\Models\Tenant;
-use Illuminate\Support\Facades\Log;
-
 trait ResolvesTenantId
 {
     protected function resolveTenantIdForStore($request)
     {
         $auth = $request->user();
-
+        if (!$auth) return ['error'=>'Unauthorized','status'=>401];
         if ($auth->type === 'super_admin') {
             $tenantId = $request->header('X-Tenant-ID');
-            if (!$tenantId) {
-                return ['error' => 'X-Tenant-ID header is required', 'status' => 400];
-            }
+            if (!$tenantId) return ['error'=>'X-Tenant-ID header is required','status'=>400];
             $tenant = Tenant::find($tenantId);
-            if (!$tenant) {
-                return ['error' => 'Tenant not found', 'status' => 404];
-            }
-            return ['tenant_id' => (int)$tenant->id];
+            if (!$tenant) return ['error'=>'Tenant not found','status'=>404];
+            return ['tenant_id'=>(int)$tenant->id];
         }
-
-        if ($auth->type === 'tenant_admin') {
-            $tenant = Tenant::find($auth->tenant_id);
-            if (!$tenant || $tenant->domain !== $request->getHost()) {
-                return ['error' => 'Tenant domain mismatch', 'status' => 403];
-            }
-            return ['tenant_id' => (int)$tenant->id];
-        }
-        if ($auth->type === 'service_provider') {
-            return ['tenant_id' => (int)$auth->tenant_id];
-        }
-
-        if ($auth->type === 'customer') {
-            return ['tenant_id' => (int)$auth->tenant_id];
-        }
-
-        return ['error' => 'Unauthorized', 'status' => 403];
+        if (!$auth->tenant_id) return ['error'=>'User is not assigned to a tenant','status'=>403];
+        return ['tenant_id'=>(int)$auth->tenant_id];
     }
-
-    protected function resolveTenantIdForTargetUser($request, $targetUser)
+    protected function resolveTenantIdForTargetUser($request, $target)
     {
         $auth = $request->user();
-
+        if (!$auth) return ['error'=>'Unauthorized','status'=>401];
+        $targetTenantId = $target->tenant_id ?? null;
         if ($auth->type === 'super_admin') {
-            $tenantId = $request->header('X-Tenant-ID');
-            if (!$tenantId) {
-                return ['error' => 'X-Tenant-ID header is required', 'status' => 400];
-            }
-            return ['tenant_id' => (int)$tenantId];
+            $headerTenantId = $request->header('X-Tenant-ID');
+            if ($headerTenantId && $targetTenantId && (int)$headerTenantId !== (int)$targetTenantId) return ['error'=>'Tenant mismatch','status'=>403];
+            return ['tenant_id'=>$targetTenantId ? (int)$targetTenantId : ($headerTenantId ? (int)$headerTenantId : null)];
         }
-
-       if ($auth->type === 'tenant_admin') {
-    $tenant = Tenant::find($auth->tenant_id);
-
-    if (!$tenant) {
-        return ['error' => 'Tenant not found', 'status' => 403];
-    }
-
-    $tenantDomain = strtolower($tenant->domain);
-    $requestHost = strtolower($request->getHost());
-
-    if (!str_contains($requestHost, $tenantDomain)) {
-        return ['error' => 'Tenant domain mismatch', 'status' => 403];
-    }
-    Log::info('Tenant check', [
-    'targetTenant' => $targetUser->tenant_id,
-    'authTenant' => $auth->tenant_id
-]);
-
-
-    if (!$targetUser->tenant_id || (int)$targetUser->tenant_id !== (int)$tenant->id) {
-    return ['error' => 'Unauthorized user', 'status' => 403];
-    }
-    return ['tenant_id' => (int)$tenant->id];
-}
-       if ($auth->type === 'service_provider') {
-            return ['tenant_id' => (int)$auth->tenant_id];
-        }
-
-        if ($auth->type === 'customer') {
-            return ['tenant_id' => (int)$auth->tenant_id];
-        }
-
-        return ['error' => 'Unauthorized', 'status' => 403];
+        if (!$auth->tenant_id || !$targetTenantId || (int)$auth->tenant_id !== (int)$targetTenantId) return ['error'=>'Unauthorized tenant access','status'=>403];
+        return ['tenant_id'=>(int)$auth->tenant_id];
     }
 }

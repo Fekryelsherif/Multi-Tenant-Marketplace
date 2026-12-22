@@ -10,10 +10,17 @@ class TenantContext
      * @var Tenant|null
      */
     protected static $tenant = null;
+    protected static bool $bypass = false;
 
-    public static function set(?Tenant $tenant): void
+    public static function set(?Tenant $tenant, bool $bypass = false): void
     {
         static::$tenant = $tenant;
+        static::$bypass = $bypass;
+    }
+
+    public static function bypass(): bool
+    {
+        return static::$bypass;
     }
 
     public static function get(): ?Tenant
@@ -29,5 +36,6 @@ class TenantContext
     public static function clear(): void
     {
         static::$tenant = null;
+        static::$bypass = false;
     }
 }

@@ -11,7 +11,8 @@ class OrderPolicy
     {
         if ($user->type === 'super_admin') return true;
         if ($user->type === 'customer' && $order->customer_id === $user->id) return true;
-        if (in_array($user->type, ['tenant_admin','service_provider']) && $user->tenant_id === $order->tenant_id) return true;
+        if ($user->type==='tenant_admin' && $user->tenant_id === $order->tenant_id) return true;
+        if ($user->type==='service_provider' && $order->provider_id === $user->id) return true;
         return false;
     }
 
@@ -22,7 +23,7 @@ class OrderPolicy
         if ($user->type === 'tenant_admin' && $user->tenant_id === $order->tenant_id) return true;
 
         if ($user->type === 'service_provider') {
-            if ($order->service_provider_id === $user->id) return true;
+            if ($order->provider_id === $user->id) return true;
         }
 
         if ($user->type === 'customer' && $order->customer_id === $user->id) return true;
@@ -44,7 +45,7 @@ class OrderPolicy
     {
         if ($user->type === 'super_admin') return true;
         if ($user->type === 'customer' && $order->customer_id === $user->id) return true;
-        if ($user->tenant_id === $order->tenant_id && in_array($user->type, ['tenant_admin','service_provider'])) return true;
+        if ($user->type==='tenant_admin' && $user->tenant_id === $order->tenant_id) return true;
         return false;
     }
 

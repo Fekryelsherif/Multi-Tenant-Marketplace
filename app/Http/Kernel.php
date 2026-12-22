@@ -41,9 +41,7 @@ class Kernel extends HttpKernel
        'api' => [
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             //'auth:sanctum',
-            'setTenant',
             \App\Http\Middleware\TenantAutoResolver::class,
-            'tenant',
             'throttle:api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ],
@@ -73,6 +71,5 @@ class Kernel extends HttpKernel
        'tenant' => \App\Http\Middleware\EnsureTenantConsistency::class,
        'checkPermission' => \App\Http\Middleware\CheckPermission::class,
        'setTenant' => \App\Http\Middleware\SetTenantFromHeader::class,
-       'auth:sanctum' => \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
     ];
 }

@@ -161,7 +161,7 @@ Route::middleware('auth:sanctum')->group(function(){
     });
 
     Route::post('/tenants/register', [TenantRegistrationController::class, 'register']);
-    Route::post('/tenants/register-admin', [TenantAdminRegistrationController::class, 'register']);
+    Route::post('/tenants/register-admin', [TenantAdminRegistrationController::class, 'register'])->middleware('auth:sanctum');
 
     Route::prefix('tenants')->middleware('auth:sanctum')->group(function () {
         Route::post('{subscription}/renew', [TenantRegistrationController::class, 'renew']);

@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Models\SubscriptionPlan;
 use App\Traits\AuditLogTrait;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
 
 class TenantSubscription extends Model
 {
+    use BelongsToTenant;
     use HasFactory, AuditLogTrait, Notifiable;
 
     protected $fillable = [

@@ -385,8 +385,9 @@ public endpoints are marked *(public)*. CRUD resources support the usual
 | GET | `/payments/tenant/payment-history` | Tenant payment history |
 | GET | `/payments/payment-methods` | Available payment methods |
 
-A second Stripe webhook route is also registered at `POST /webhooks/stripe`
-(web routes, CSRF-exempt) and handles the same order/subscription events.
+The subscription webhook controller delegates to the same signed, idempotent webhook service.
+
+A second Stripe webhook route at `POST /webhooks/stripe` (web routes, CSRF-exempt) delegates to the same signed, idempotent webhook service.
 
 ### Wallet, invoices, dashboards, support
 
@@ -439,9 +440,10 @@ curl -X POST http://localhost:8000/api/tenant/orders \
 
 ## Testing
 
-PHPUnit is configured (`phpunit.xml`, Unit and Feature suites), but the
-repository currently contains only Laravel's default example tests — there
-is no domain test coverage yet for tenancy, pricing, payments, or refunds.
+Feature tests cover authentication, fail-closed tenant isolation, public
+tenant-admin registration and role-escalation guards, Stripe webhook
+signature/idempotency, payment ownership, refund no-repeat behaviour, and
+idempotent demo seeding. PHPUnit uses SQLite in-memory.
 
 ```bash
 php artisan test
@@ -449,47 +451,43 @@ php artisan test
 vendor/bin/phpunit
 ```
 
-Note that the SQLite in-memory settings in `phpunit.xml` are commented out,
-so feature tests run against the configured database connection unless you
-adjust them.
+## Deployment preparation
+
+A `Dockerfile` (serversideup PHP 8.2 FPM + Nginx, port 8080) and
+`.dockerignore` are included. Set secrets only in the hosting dashboard:
+`APP_KEY`, database credentials, Stripe keys/webhook secret, admin and demo
+account variables from `.env.example`. Demo/admin seeders are idempotent and
+read passwords from environment variables; no demo credentials are published
+in this README. On a sleeping free host, queues/scheduler work and locally
+stored uploads/PDFs are not guaranteed to run or persist, so use sync queues
+for a small demo or add a worker and external storage for production.
 
 ## Current Limitations
 
 - **Backend only** — no client application is included; responses are plain
   JSON models/paginators (no API Resources yet).
-- **Test coverage** — only placeholder example tests; tenant isolation,
-  payment webhooks, and settlement should be covered before production use.
 - **Coupon redemption** — coupons are managed via CRUD and usage is tracked
   after payment, but the order payload does not accept a coupon code; the
   discount currently comes from a coupon linked to the ordered service.
-- **Gateway refunds** — refund processing records the internal wallet/invoice
-  reversal; it does not call the Stripe refund API.
-- **Currency handling** — amounts are created in EGP in the subscription and
-  order services while the payment-intent controllers use USD; currency
-  should be made consistent and configurable.
+- **Currency** — the demo/payment flow is intentionally EGP-only; per-tenant
+  configurable currency is future work.
 - **Real-time broadcasting** — notifications declare a broadcast channel and
   Pusher is configured, but `BroadcastServiceProvider` is commented out in
   `config/app.php`, so real-time delivery needs enabling and testing.
 - **Settlement timing** — wallet release timing is effectively immediate
   (about a minute); a configurable hold period would be needed for real
   payout policies.
-- **Production hardening** — verify schema/code alignment and tenant-context
-  propagation (including queued jobs and non-admin roles) with integration
-  tests, and review seeded credentials, before deploying.
+- **Dependency advisories** — review Composer security advisories and update
+  packages with tests before production use.
 
 ## Roadmap
 
-- [ ] Feature tests for tenant isolation, pricing, Stripe webhooks
-      (including idempotency), offline approval, refunds, and settlement
 - [ ] Coupon-code redemption at checkout with validation
-- [ ] Stripe refund API integration and webhook event coverage beyond
-      `payment_intent.succeeded`
 - [ ] Consistent, configurable currency per tenant
 - [ ] API Resources and a consistent response envelope
 - [ ] Enable and test Pusher broadcasting end to end
 - [ ] Configurable wallet hold period and payout reporting
-- [ ] Consolidate the two Stripe webhook endpoints into one
-- [ ] CI pipeline (tests + Pint) and a Docker setup
+- [ ] External storage for uploads/invoice PDFs and a queue worker
 
 ## Author
 

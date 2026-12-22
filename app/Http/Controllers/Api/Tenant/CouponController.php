@@ -142,6 +142,7 @@ class CouponController extends Controller
             'is_active' => 'sometimes|boolean',
         ]);
 
+        if (!empty($payload['service_id'])) { $svc=Service::find($payload['service_id']); if (!$svc || $svc->tenant_id !== $tenantId || (auth()->user()->type==='service_provider' && $svc->provider_id !== auth()->id())) return response()->json(['message'=>'Service not found'],403); }
         $payload['tenant_id'] = $tenantId;
 
         $updated = $this->service->update($coupon, $payload);
@@ -160,6 +161,7 @@ class CouponController extends Controller
 
     public function usage(int $id)
     {
+        $coupon = $this->service->find($id); if (!$coupon) return response()->json(['message'=>'Coupon not found'],404); $this->authorize('view', $coupon);
         $count = $this->service->indexUsageByCoupon($id);
         return response()->json(['message' => 'Usage count', 'data' => ['count' => $count]], 200);
     }

@@ -25,8 +25,16 @@ class TenantScope implements Scope
     {
         $tenant = TenantContext::get();
 
+        if (TenantContext::bypass()) {
+            if ($tenant) {
+                $builder->where($model->getTable() . '.tenant_id', $tenant->id);
+            }
+            return;
+        }
         if ($tenant) {
             $builder->where($model->getTable() . '.tenant_id', $tenant->id);
+        } else {
+            $builder->whereRaw('1 = 0');
         }
     }
 }

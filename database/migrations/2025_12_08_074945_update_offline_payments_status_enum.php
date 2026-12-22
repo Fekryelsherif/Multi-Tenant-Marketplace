@@ -12,6 +12,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (DB::getDriverName() !== 'mysql') return;
         DB::statement("ALTER TABLE offline_payments MODIFY status
         ENUM('pending','paid','rejected','approved','cancelled','refunded')
         NOT NULL DEFAULT 'pending'");
@@ -22,6 +23,7 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (DB::getDriverName() !== 'mysql') return;
         DB::statement("ALTER TABLE offline_payments MODIFY status
         ENUM('pending','approved','rejected')
         NOT NULL DEFAULT 'pending'");

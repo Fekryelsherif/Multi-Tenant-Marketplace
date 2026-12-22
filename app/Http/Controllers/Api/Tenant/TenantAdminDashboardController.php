@@ -33,9 +33,6 @@ namespace App\Http\Controllers\Api\Tenant;
                 abort(403, 'Tenant not found');
             }
 
-            if ($tenant->domain !== $request->getHost()) {
-                abort(403, 'Tenant domain mismatch');
-            }
 
             $tenantId = $request->user()->tenant_id;
             return response()->json($this->service->getDashboardData($tenantId));

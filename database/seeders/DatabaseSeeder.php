@@ -21,7 +21,8 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             TenantsTableSeeder::class,
-            AdminSeeder::class
+            AdminSeeder::class,
+            DemoSeeder::class
 
         ]);
 

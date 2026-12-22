@@ -54,9 +54,6 @@ class SupportController extends Controller
             abort(403);
         }
 
-        if ($user->tenant->domain !== $request->getHost()) {
-            abort(403, 'Tenant domain mismatch');
-        }
 
         $validated = $request->validate([
             'subject' => 'nullable|string',
@@ -65,10 +62,14 @@ class SupportController extends Controller
         ]);
 
         $payload = [
+            'tenant_id' => $user->tenant_id,
+            'user_id' => $user->id,
             'fname' => $user->fname,
             'lname' => $user->lname,
             'email' => $user->email,
             'phone' => $user->phone,
+            'tenant_id' => $user->tenant_id,
+            'user_id' => $user->id,
             'tenant' => [
                 'name' => $user->tenant->name,
                 'domain' => $user->tenant->domain,
@@ -87,7 +88,7 @@ class SupportController extends Controller
     {
         $user = $request->user();
         if (!in_array($user->type, ['tenant_admin','super_admin'])) abort(403);
-        $tenantId = $user->tenant_id ?? $request->query('tenant_id');
+        $tenantId = $user->type === 'super_admin' ? $request->query('tenant_id') : $user->tenant_id; if (!$tenantId) abort(422, 'tenant_id is required');
         $tickets = $this->service->listForTenantAdmin($tenantId, $request->query('per_page', 15));
         return response()->json($tickets);
     }

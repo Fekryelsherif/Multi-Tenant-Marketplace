@@ -40,9 +40,6 @@ class PaymentHistoryController extends Controller
             abort(403, 'Tenant not found');
         }
 
-        if ($tenant->domain !== $request->getHost()) {
-            abort(403, 'Tenant domain mismatch');
-        }
     }
 
     $type = $request->query('type');

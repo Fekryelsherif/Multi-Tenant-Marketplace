@@ -40,7 +40,7 @@ class UserRepository implements UserRepositoryInterface
         });
     }
 
-    if (!empty($filters['tenant_id'])) {
+    if ($user->type === 'super_admin' && !empty($filters['tenant_id'])) {
         $query->where('tenant_id', $filters['tenant_id']);
     }
 

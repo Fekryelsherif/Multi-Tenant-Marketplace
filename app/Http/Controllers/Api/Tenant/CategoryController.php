@@ -72,11 +72,11 @@ class CategoryController extends Controller
 
     public function show($id)
     {
-        $this->authorize('view', Category::class);
         $category = $this->service->get((int) $id);
         if (! $category) {
             return response()->json(['message' => 'Category Not found'], 404);
         }
+        $this->authorize('view', $category);
         return response()->json([ 'message' => 'Category fetched successfully','category' => $category], 200);
     }
 

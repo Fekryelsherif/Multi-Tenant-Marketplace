@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Traits\AuditLogTrait;
-use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -13,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class OrderItem extends Model
 {
-    use AuditLogTrait , BelongsToTenant;
+    use AuditLogTrait ;
     protected $fillable = [
         'order_id',
         'service_id',

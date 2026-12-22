@@ -40,34 +40,28 @@ class CouponPolicy
 
     public function create(User $user): bool
     {
-        if ($user->type === 'service_provider') {
-            return true;
-        }
-
-        return false;
+        return in_array($user->type, ['super_admin','tenant_admin','service_provider'], true);
      }
 
     public function update(User $user, Coupon $coupon): bool
     {
 
+        if ($user->type === 'super_admin') return true;
+        if ($user->type === 'tenant_admin') return $user->tenant_id === $coupon->tenant_id;
         if ($user->type === 'service_provider') {
             return $user->tenant_id === $coupon->tenant_id
                 && $coupon->service_id !== null
                 && $this->serviceBelongsToProvider($user->id, $coupon->service_id);
         }
-
         return false;
     }
 
 
     public function delete(User $user, Coupon $coupon): bool
     {
-        // Service providers can delete their own coupons
-        if ($user->type === 'service_provider') {
-            return true;
-        }
-
-        // No one else can delete coupons
+        if ($user->type === 'super_admin') return true;
+        if ($user->type === 'tenant_admin') return $user->tenant_id === $coupon->tenant_id;
+        if ($user->type === 'service_provider') return $user->tenant_id === $coupon->tenant_id && $coupon->service_id !== null && $this->serviceBelongsToProvider($user->id, $coupon->service_id);
         return false;
     }
 

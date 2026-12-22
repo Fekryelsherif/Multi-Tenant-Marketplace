@@ -31,8 +31,8 @@ class AdminUserController extends Controller
 
     public function show($id)
     {
-        $this->authorize('view', User::class);
         $user = $this->service->get((int)$id);
+        if ($user) $this->authorize('view', $user);
         if (!$user) {
             return response()->json(['message' => 'User not found'], 404);
         }
@@ -52,11 +52,12 @@ class AdminUserController extends Controller
             'fname' => 'required|string',
             'lname' => 'required|string',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|min:6|confirmed',
+            'password' => 'required|min:8|confirmed',
             'type' => 'required|in:service_provider,customer,tenant_admin,super_admin',
             'phone' => 'nullable|string'
         ]);
 
+        if ($request->user()->type !== 'super_admin' && !in_array($payload['type'], ['service_provider','customer'], true)) return response()->json(['message'=>'Forbidden role assignment'],403);
         $payload['tenant_id'] = $tenantData['tenant_id'];
 
         $newUser = $this->service->create($payload);
@@ -76,11 +77,12 @@ class AdminUserController extends Controller
             'fname' => 'sometimes|string|max:255',
             'lname' => 'sometimes|string|max:255',
             'email' => ['sometimes','email',Rule::unique('users','email')->ignore($user->id)],
-            'password' => 'nullable|string|min:6|confirmed',
+            'password' => 'nullable|string|min:8|confirmed',
             'type' => 'sometimes|in:service_provider,customer,tenant_admin,super_admin',
             'phone' => 'sometimes|nullable|string|max:20'
         ]);
 
+        if ($request->user()->type !== 'super_admin' && isset($payload['type']) && !in_array($payload['type'], ['service_provider','customer'], true)) return response()->json(['message'=>'Forbidden role assignment'],403);
         if (empty($payload['password'])) {
             unset($payload['password']);
         }

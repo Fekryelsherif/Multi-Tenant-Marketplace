@@ -9,7 +9,7 @@ class StoreTenantAdminRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->type === 'super_admin';
     }
 
     public function rules(): array
@@ -18,7 +18,7 @@ class StoreTenantAdminRequest extends FormRequest
             'fname' => 'required|string|max:255',
             'lname' => 'required|string|max:255',
             'email' => ['required','email',Rule::unique('users','email')],
-            'password' => 'required|string|min:6|confirmed',
+            'password' => 'required|string|min:8|confirmed',
             'tenant_id' => 'required|exists:tenants,id',
         ];
     }

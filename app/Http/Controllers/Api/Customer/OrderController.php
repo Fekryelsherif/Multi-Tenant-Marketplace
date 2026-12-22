@@ -23,23 +23,14 @@ class OrderController extends Controller
 
     public function index(Request $request)
     {
-        if ($request->user()->type == 'super_admin') {
-           return $this->orders->getAll($request->all());
-        }
-
-
-        if ($request->user()->type == 'tenant_admin' ) {
-            return $this->orders->getAll($request->all())->where('tenant_id', $request->user()->tenant_id)  ;
-        }
-
-        if ($request->user()->type == 'service_provider' ) {
-            return $this->orders->getAll($request->all())->where('provider_id', $request->user()->id)  ;
-        }
-
-        if ($request->user()->type == 'customer' ) {
-            return $this->orders->getAll($request->all())->where('customer_id', $request->user()->id)  ;
-        }
-   }
+        $filters = $request->only(['status','search','per_page']);
+        $user = $request->user();
+        if ($user->type === 'tenant_admin') $filters['tenant_id'] = $user->tenant_id;
+        elseif ($user->type === 'service_provider') $filters['provider_id'] = $user->id;
+        elseif ($user->type === 'customer') $filters['customer_id'] = $user->id;
+        elseif ($user->type === 'super_admin' && $request->header('X-Tenant-ID')) $filters['tenant_id'] = (int) $request->header('X-Tenant-ID');
+        return $this->orders->getAll($filters);
+    }
     public function myOrders(Request $request)
     {
         return $this->orders->myOrders($request->user()->id, $request->all());
@@ -96,11 +87,9 @@ class OrderController extends Controller
                 return response()->json(['message' => 'service_id is required'], 422);
         }
 
-            if ($user->type != 'super_admin') {
-                $service = Service::find($request->service_id);
-                if (!$service || $service->tenant_id !== $user->tenant_id) {
-                    return response()->json(['message' => 'Service not found'], 403);
-                }
+            $service = Service::find($request->service_id);
+            if (!$service || ($user->type !== 'super_admin' && $service->tenant_id !== $user->tenant_id)) {
+                return response()->json(['message' => 'Service not found'], 403);
             }
 
 
@@ -138,12 +127,12 @@ class OrderController extends Controller
             //'status' => 'nullable|string|in:pending,paid,cancelled,refund_requested,refunded',
         ]);
 
-        return $this->orders->updateOrder($id, $validated);
+        $order = $this->orders->getById((int)$id); $this->authorize('update', $order); return $this->orders->updateOrder($id, $validated);
     }
 
     public function destroy($id)
     {
-        $this->orders->deleteOrder($id);
+        $order = $this->orders->getById((int)$id); $this->authorize('delete', $order); $this->orders->deleteOrder($id);
         return response()->json(['message' => 'Order deleted']);
     }
 
@@ -158,7 +147,11 @@ class OrderController extends Controller
         $payload = $request->validate([
             'reason' => 'nullable|string|max:500'
         ]);
-        $order = $this->refundService->requestRefund($order, $request->user()->id, $payload);
+        try {
+            $order = $this->refundService->requestRefund($order, $request->user()->id, $payload);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
         return response()->json(['message'=>'Refund requested','data'=>$order]);
     }
 
@@ -173,9 +166,6 @@ class OrderController extends Controller
             abort(403, 'Tenant not found');
         }
 
-        if ($tenant->domain !== $request->getHost()) {
-            abort(403, 'Tenant domain mismatch');
-        }
     }
 
     $order = $this->orderRepo->find($orderId);
@@ -183,7 +173,13 @@ class OrderController extends Controller
 
     $this->authorize('processRefund', $order);
 
-    $order = $this->refundService->processRefund($order, $user->id);
+    try {
+        // Idempotent: approving an already-refunded order returns it
+        // unchanged instead of refunding/reversing a second time.
+        $order = $this->refundService->processRefund($order, $user->id);
+    } catch (\RuntimeException $e) {
+        return response()->json(['message' => $e->getMessage()], 422);
+    }
 
     return response()->json([
         'message' => 'Refund processed',

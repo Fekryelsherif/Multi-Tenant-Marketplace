@@ -32,10 +32,14 @@ return [
     ],
 
     'stripe' => [
-    'secret' => env('STRIPE_SECRET'),
-    'public' => env('STRIPE_PUBLIC'),
-    'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
-],
+        'secret' => env('STRIPE_SECRET'),
+        'public' => env('STRIPE_PUBLIC'),
+        // Signing secret of the webhook endpoint (whsec_...). This is NOT the
+        // API secret key; webhook verification must use this value only.
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        // The marketplace settles in EGP only (invoices already default to EGP).
+        'currency' => env('STRIPE_CURRENCY', 'egp'),
+    ],
 
 
 ];

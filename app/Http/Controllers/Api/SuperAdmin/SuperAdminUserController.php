@@ -15,6 +15,7 @@ class SuperAdminUserController extends Controller
 {
     use ResolvesTenantId;
     protected SuperAdminUserService $service;
+    protected function ensureSuperAdmin(): void { if (auth()->user()?->type !== 'super_admin') abort(403); }
 
     public function __construct(SuperAdminUserService $service)
     {
@@ -23,6 +24,7 @@ class SuperAdminUserController extends Controller
 
     public function index(Request $request)
     {
+        $this->ensureSuperAdmin();
         $this->authorize('viewAny', User::class);
         $filters = [
             'type' => 'tenant_admin',
@@ -40,6 +42,7 @@ class SuperAdminUserController extends Controller
 
     public function show(User $user)
     {
+        $this->ensureSuperAdmin();
         $this->authorize('view', $user);
 
         $user=$this->service->get($user->id);
@@ -55,6 +58,7 @@ class SuperAdminUserController extends Controller
 
     public function store(Request $request)
     {
+        $this->ensureSuperAdmin();
         $authUser = $request->user();
         if (!$authUser) {
             return response()->json(['message' => 'Unauthorized'], 401);
@@ -69,7 +73,7 @@ class SuperAdminUserController extends Controller
             'fname' => 'required|string',
             'lname' => 'required|string',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|min:6|confirmed',
+            'password' => 'required|min:8|confirmed',
             'phone' => 'nullable|string'
         ]);
 
@@ -86,6 +90,7 @@ class SuperAdminUserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $this->ensureSuperAdmin();
        $this->authorize('update', $user);
        $tenantResult=$this->resolveTenantIdForTargetUser($request,$user);
 
@@ -101,7 +106,7 @@ class SuperAdminUserController extends Controller
                 'email',
                 Rule::unique('users')->ignore($user->id)
             ],
-            'password' => 'nullable|string|min:6|confirmed',
+            'password' => 'nullable|string|min:8|confirmed',
             'tenant_id' => 'sometimes|nullable|exists:tenants,id'
         ]);
 
@@ -121,6 +126,7 @@ class SuperAdminUserController extends Controller
 
     public function destroy(Request $request,User $user)
     {
+        $this->ensureSuperAdmin();
        $this->authorize('delete', $user);
 
        $tenantResult=$this->resolveTenantIdForTargetUser($request,$user);
@@ -136,6 +142,7 @@ class SuperAdminUserController extends Controller
 
     public function existsTenantAdmin(Request $request)
     {
+        $this->ensureSuperAdmin();
         $tenantId = $request->get('tenant_id') ?? null;
         $exists = $this->service->existsTenantAdmin($tenantId);
 

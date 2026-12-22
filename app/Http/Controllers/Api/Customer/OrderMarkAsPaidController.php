@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Customer;
 
 use App\Http\Controllers\Controller;
+use App\Models\OfflinePayment;
 use App\Models\Tenant;
 use App\Repositories\Contracts\OfflinePaymentRepositoryInterface;
 use App\Services\OfflinePaymentService;
@@ -45,9 +46,6 @@ class OrderMarkAsPaidController extends Controller
         abort(403, 'Tenant not found');
     }
 
-    if ($tenant->domain !== $request->getHost()) {
-        abort(403, 'Tenant domain mismatch');
-    }
 
     // Get offline requests BELONGING ONLY to this tenant
     $offlines = $this->offlineService->ordersIndex()
@@ -71,7 +69,7 @@ class OrderMarkAsPaidController extends Controller
      */
     public function markPaid(Request $request, int $offlineId): JsonResponse
     {
-        $offline = $this->offlineRepo->find($offlineId);
+        $offline = OfflinePayment::withoutGlobalScopes()->find($offlineId);
 
         if (!$offline) {
             return response()->json(['message' => 'Offline request not found'], 404);
@@ -91,9 +89,6 @@ class OrderMarkAsPaidController extends Controller
                 abort(403, 'Tenant not found');
             }
 
-            if ($tenant->domain !== $request->getHost()) {
-                abort(403, 'Tenant domain mismatch');
-            }
 
 
         if ($tenant_admin->tenant_id !== $offline->tenant_id) {
@@ -102,16 +97,30 @@ class OrderMarkAsPaidController extends Controller
             ], 403);
         }
 
+        // Tenant admins settle order payments only; subscription offline
+        // payments are settled by the super admin.
+        if (!$offline->order_id) {
+            return response()->json([
+                'message' => 'Only order offline payments can be marked paid here'
+            ], 403);
+        }
+
         $data = $request->validate([
             'admin_note'       => 'nullable|string',
             'admin_reference'  => 'nullable|string',
         ]);
 
-        $updated = $this->offlineService->markAsPaid($offline, [
-            'admin_id'        => $request->user()->id,
-            'admin_note'      => $data['admin_note'] ?? null,
-            'admin_reference' => $data['admin_reference'] ?? null,
-        ]);
+        try {
+            // Idempotent: marking an already-paid request returns it
+            // unchanged with no repeated side effects.
+            $updated = $this->offlineService->markAsPaid($offline, [
+                'admin_id'        => $request->user()->id,
+                'admin_note'      => $data['admin_note'] ?? null,
+                'admin_reference' => $data['admin_reference'] ?? null,
+            ]);
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
 
         return response()->json([
             'message' => 'Offline request marked as paid',

@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Api\Customer;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Services\OfflinePaymentService;
-use Illuminate\Http\Request;
+use App\Services\Payments\PaymentService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+use RuntimeException;
 
 class OrderOfflinePaymentController extends Controller
 {
@@ -16,32 +20,43 @@ class OrderOfflinePaymentController extends Controller
     }
 
     /**
-     * Customer requests offline payment for an order
+     * Customer requests offline payment for their own order.
      */
-   public function requestOffline(Request $request): JsonResponse
-{
-    $data = $request->validate([
-        'order_id' => 'required|integer|exists:orders,id',
-        'phone'    => 'required|string',
-        'whatsapp' => 'nullable|string',
-        'notes'    => 'nullable|string',
-    ]);
+    public function requestOffline(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'order_id' => 'required|integer|exists:orders,id',
+            'phone' => 'required|string|max:32',
+            'whatsapp' => 'nullable|string|max:32',
+            'notes' => 'nullable|string|max:1000',
+        ]);
 
-    $payload = [
-        'tenant_id'    => $request->user()->tenant_id,
-        'order_id'     => $data['order_id'],
-        'requested_by' => $request->user()->id,
-        'phone'        => $data['phone'],
-        'whatsapp'     => $data['whatsapp'] ?? null,
-        'notes'        => $data['notes'] ?? null,
-    ];
+        $order = Order::withoutGlobalScopes()->findOrFail($data['order_id']);
 
-    $offline = $this->offlineService->createRequest($payload);
+        if (! PaymentService::userCanAccessOrder($request->user(), $order)) {
+            return response()->json(['message' => 'Forbidden'], 403);
+        }
 
-    return response()->json([
-        'message' => 'Offline payment request created for order',
-        'offline' => $offline,
-    ], 201);
-}
+        try {
+            $offline = $this->offlineService->createRequest([
+                // Tenant always comes from the order, never from the caller.
+                'tenant_id' => $order->tenant_id,
+                'order_id' => $order->id,
+                'requested_by' => $request->user()->id,
+                'phone' => $data['phone'],
+                'whatsapp' => $data['whatsapp'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
 
+        return response()->json([
+            'message' => 'Offline payment request created for order',
+            'offline' => $offline,
+            'currency' => 'EGP',
+        ], 201);
+    }
 }

@@ -92,9 +92,10 @@ class TenantRegistrationController extends Controller
         ]);
     }
 
-    public function getReminders()
+    public function getReminders(Request $request)
     {
-        $reminders = $this->service->sendExpiringReminders(3);
+        if ($request->user()->type !== 'super_admin') abort(403);
+        $this->service->sendExpiringReminders(); $reminders = [];
         return response()->json([
             'message' => 'Expiring subscriptions retrieved successfully',
             'data' => $reminders,
@@ -102,9 +103,10 @@ class TenantRegistrationController extends Controller
         ], 200);
     }
 
-    public function getExpired()
+    public function getExpired(Request $request)
     {
-        $expired = $this->service->expireSubscriptions();
+        if ($request->user()->type !== 'super_admin') abort(403);
+        $this->service->expireSubscriptions(); $expired = [];
         return response()->json([
             'message' => 'Expired subscriptions retrieved successfully',
             'data' => $expired,

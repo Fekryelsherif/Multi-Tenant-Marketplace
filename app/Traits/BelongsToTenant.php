@@ -22,7 +22,7 @@ trait BelongsToTenant
 
         static::creating(function ($model) {
             $tenant = TenantContext::get();
-            if ($tenant) {
+            if ($tenant && !TenantContext::bypass()) {
                 // Assign tenant_id automatically for new models
                 $model->tenant_id = $tenant->id;
             }
