@@ -284,8 +284,3 @@ Route::middleware('auth:sanctum')->group(function(){
 });
 
 Route::get('super-admin/audit-logs', [AuditLogController::class, 'index'])->middleware('auth:sanctum');
-
-
-
-//  "payment_intent_id": "pi_3SbzxcCMlhwNxJVx1kWvyNhq",
-//  "client_secret": "pi_3SbzxcCMlhwNxJVx1kWvyNhq_secret_4KJ41QiP1hMtBqGc7OCg4nrrQ",

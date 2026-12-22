@@ -200,6 +200,7 @@ Versions are the constraints declared in `composer.json` / `package.json`.
 | Mail | Laravel mail (SMTP by default); Resend transport available via `resend/resend-laravel ^1.0` |
 | Broadcasting | Pusher (`pusher/pusher-php-server ^7.2`, `pusher-js ^8.4`, Laravel Echo `^2.2`) — see limitations |
 | HTTP client | Guzzle `^7.2` |
+| API docs | L5-Swagger `^8.6` (OpenAPI annotations in `app/Swagger`) |
 | Frontend assets | Vite `^5.0`, laravel-vite-plugin `^1.0`, Axios `^1.6` (scaffolding only) |
 | Testing | PHPUnit `^10.1`, Mockery `^1.4`, Faker `^1.9` |
 | Dev tools | Laravel Pint `^1.0`, Sail `^1.18`, Tinker `^2.8` |
@@ -258,6 +259,20 @@ php artisan schedule:run   # or add schedule:run to cron every minute
 For local development you can keep `QUEUE_CONNECTION=sync`, but
 `database` is recommended so queued work actually runs asynchronously
 (the `jobs` and `failed_jobs` tables are migrated).
+
+### API documentation (Swagger)
+
+Generate the OpenAPI document and open Swagger UI:
+
+```bash
+php artisan l5-swagger:generate
+php artisan serve
+```
+
+Then visit `http://localhost:8000/api/documentation`. The generated JSON is
+served from `/docs?api-docs.json`. Set `L5_SWAGGER_CONST_HOST` in `.env` to
+the public API base URL when deploying, and use the **Authorize** button with
+a Sanctum bearer token for protected endpoints.
 
 ### Frontend assets (optional)
 
@@ -441,7 +456,7 @@ adjust them.
 ## Current Limitations
 
 - **Backend only** — no client application is included; responses are plain
-  JSON models/paginators (no API Resources or OpenAPI documentation yet).
+  JSON models/paginators (no API Resources yet).
 - **Test coverage** — only placeholder example tests; tenant isolation,
   payment webhooks, and settlement should be covered before production use.
 - **Coupon redemption** — coupons are managed via CRUD and usage is tracked
@@ -470,7 +485,7 @@ adjust them.
 - [ ] Stripe refund API integration and webhook event coverage beyond
       `payment_intent.succeeded`
 - [ ] Consistent, configurable currency per tenant
-- [ ] API Resources, consistent response envelope, and OpenAPI/Swagger docs
+- [ ] API Resources and a consistent response envelope
 - [ ] Enable and test Pusher broadcasting end to end
 - [ ] Configurable wallet hold period and payout reporting
 - [ ] Consolidate the two Stripe webhook endpoints into one
