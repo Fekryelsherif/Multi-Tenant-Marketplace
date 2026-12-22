@@ -179,43 +179,6 @@ class OrderService
 
 
 
-    public function initiatePayment(Order $order, ?string $method = null, array $extra = []): array
-    {
-        $method = $method ?? $order->payment_method ?? 'stripe';
-
-        $payload = array_merge([
-            'amount'       => (float) $order->final_total,
-            'currency'     => $extra['currency'] ?? 'EGP',
-            'reference_id' => $order->id,
-            'type'         => 'order',
-            'tenant_id'    => $order->tenant_id,
-            'customer_id'  => $order->customer_id,
-        ], $extra);
-
-        $payment = $this->paymentService->createPaymentIntent($method, $payload);
-
-        return $payment->payment_data ?? [];
-    }
-
-
-    public function confirmPayment(Order $order, string $method, array $payload)
-    {
-        $payment = $this->paymentService->confirm(
-            $method,
-            $payload['payment_intent_id']
-        );
-
-        $this->orderRepo->update($order, [
-            'status'         => 'paid',
-            'payment_status' => 'paid',
-            'payment_data'   => $payment,
-            'paid_at'        => now(),
-        ]);
-
-        return $payment;
-    }
-
-
     public function requestRefund(Order $order, array $payload): Order
     {
         $order = $this->orderRepo->requestRefund($order, $payload);

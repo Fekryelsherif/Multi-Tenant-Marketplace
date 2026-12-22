@@ -75,7 +75,7 @@ class TenantRegistrationService
             $this->subscriptionRepo->update($subscription, [
                 'payment_status' => 'pending',
                 'payment_method' => $paymentMethod,
-                'payment_data'   => $paymentResult,
+                'payment_data'   => $this->sanitizePaymentResult($paymentResult),
                 'status'         => 'pending',
             ]);
         } else {
@@ -130,7 +130,7 @@ class TenantRegistrationService
 
             $this->subscriptionRepo->update($subscription, [
                 'payment_status' => 'pending',
-                'payment_data'   => $paymentResult,
+                'payment_data'   => $this->sanitizePaymentResult($paymentResult),
             ]);
         } else {
             $this->subscriptionRepo->update($subscription, [
@@ -189,5 +189,17 @@ class TenantRegistrationService
                 event(new SubscriptionExpiredEvent($subscription));
             }
         }
+    }
+
+    private function sanitizePaymentResult($result): ?array
+    {
+        if ($result === null) return null;
+        $data = is_array($result) ? $result : (method_exists($result, 'toArray') ? $result->toArray() : (array) $result);
+        $strip = function ($value) use (&$strip) {
+            if (!is_array($value)) return $value;
+            unset($value['client_secret']);
+            return array_map($strip, $value);
+        };
+        return $strip($data);
     }
 }
