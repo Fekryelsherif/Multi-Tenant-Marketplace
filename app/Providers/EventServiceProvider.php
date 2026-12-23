@@ -17,8 +17,6 @@ use App\Listeners\NotifyRefundRequest;
 use App\Listeners\SendOrderCreatedNotifications;
 use App\Listeners\SendOrderPaidNotifications;
 use App\Listeners\SendOrderPaidOfflineNotifications;
-use App\Listeners\SendOrderRefundProcessedNotifications;
-use App\Listeners\SendOrderRefundRequestedNotifications;
 use App\Listeners\SendRefundNotifications;
 use App\Listeners\SendSupportNotifications;
 use App\Listeners\SendTenantNotifications as ListenersSendTenantNotifications;
@@ -57,13 +55,13 @@ class EventServiceProvider extends ServiceProvider
             SendOrderCreatedNotifications::class,
         ],
 
-       OrderRefundProcessed::class => [
-           SendRefundNotifications::class,
-       ],
+        OrderRefundRequested::class => [
+            NotifyRefundRequest::class,
+        ],
 
         OrderRefundProcessed::class => [
-            NotifyRefundRequest::class,
-     ],
+            SendRefundNotifications::class,
+        ],
 
         OrderPaidOffline::class => [
             SendOrderPaidOfflineNotifications::class,

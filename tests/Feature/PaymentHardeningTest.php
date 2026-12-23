@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Events\OrderRefundProcessed;
+use App\Events\OrderRefundRequested;
+use App\Listeners\NotifyRefundRequest;
+use App\Listeners\SendRefundNotifications;
 use App\Models\OfflinePayment;
 use App\Models\Order;
 use App\Models\Payment;
@@ -14,6 +18,7 @@ use App\Services\Payments\PaymentService;
 use App\Services\Payments\StripeAdapter;
 use App\Services\Payments\StripeWebhookService;
 use App\Services\RefundService;
+use App\Providers\EventServiceProvider;
 use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -516,5 +521,16 @@ class PaymentHardeningTest extends TestCase
         $this->assertSame(3, DB::table('wallet_transactions')->where('order_id', $legacyOrderId)->count());
         $this->assertSame(1, DB::table('coupon_usages')->count());
         $this->assertSame(1, (int) DB::table('coupons')->where('id', $couponId)->value('used'));
+    }
+
+    public function test_refund_events_are_mapped_to_matching_listeners(): void
+    {
+        $provider = new EventServiceProvider($this->app);
+        $property = new \ReflectionProperty($provider, 'listen');
+        $property->setAccessible(true);
+        $listen = $property->getValue($provider);
+
+        $this->assertSame([NotifyRefundRequest::class], $listen[OrderRefundRequested::class] ?? null);
+        $this->assertSame([SendRefundNotifications::class], $listen[OrderRefundProcessed::class] ?? null);
     }
 }
