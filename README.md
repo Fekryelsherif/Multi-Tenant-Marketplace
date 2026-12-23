@@ -13,9 +13,9 @@ wallet settlement between provider, tenant, and platform, refunds, PDF
 invoices, notifications, support tickets, audit logs, and role-based
 dashboards.
 
-> **Status:** backend/API project. There is no bundled frontend UI beyond
-> Laravel's default welcome page and Vite asset scaffolding; the API is
-> designed to be consumed by a separate web or mobile client.
+> **Status:** API-first backend with a small bundled Stripe Payment Element
+> demo page. The marketplace API is designed to be consumed by a separate
+> web or mobile client.
 
 ## Live Demo
 
@@ -23,6 +23,7 @@ Try the deployed API in Swagger:
 
 - **API:** https://multi-tenant-marketplace-production.up.railway.app
 - **Swagger:** https://multi-tenant-marketplace-production.up.railway.app/api/documentation
+- **Stripe Payment Element demo:** https://multi-tenant-marketplace-production.up.railway.app/demo/payment
 
 This is an **interactive sandbox** with demo-only data. You can log in,
 browse each tenant's catalog, create an offline order, and open a support
@@ -51,10 +52,19 @@ To try it:
    sees only its own categories, services, orders, and invoices.
 4. As an Alpha or Beta customer, create an order with
    `payment_method: "offline"` and open a support ticket.
+5. Open the **Stripe Payment Element demo**, log in as a demo customer, and
+   create or select an unpaid Stripe order. When Stripe test credentials are
+   configured for the deployment, pay with test card
+   `4242 4242 4242 4242`, any future expiry date, and any CVC.
 
-> **Payment note:** Stripe is implemented in the backend but is **not enabled
-> with live/test credentials in this public demo**, so card payment has not
-> been live-tested here. The offline order flow is available to try.
+> **Payment note:** The Payment Element page and backend flow are deployed,
+> but Stripe test keys and the webhook signing secret still have to be
+> configured in the Railway environment before card payment can be completed
+> in this public demo. Until that configuration and a real Stripe test-mode
+> transaction are verified, card payment should not be described as
+> live-tested here. The offline order flow is available to try now. Card
+> details are collected by Stripe and never pass through Laravel; the signed
+> webhook remains the source of truth for marking an order paid.
 
 ## Highlights
 
@@ -332,12 +342,18 @@ actually relies on:
 | `QUEUE_CONNECTION` | Yes | `database` recommended (`sync` for quick local runs) |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | For mail | Password resets and email notifications |
 | `RESEND_API_KEY` | If `MAIL_MAILER=resend` | Resend mail transport |
-| `STRIPE_SECRET`, `STRIPE_PUBLIC`, `STRIPE_WEBHOOK_SECRET` | For Stripe | PaymentIntents and webhook handling |
+| `STRIPE_SECRET`, `STRIPE_PUBLIC`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CURRENCY=egp` | For Stripe | Payment Element publishable key, server-side PaymentIntents, and signed webhook handling |
 | `BROADCAST_DRIVER`, `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, `PUSHER_APP_CLUSTER` | Optional | Broadcast notifications via Pusher |
 | `SANCTUM_STATEFUL_DOMAINS` | Optional | Only for cookie-based SPA authentication |
 
-Note: the `STRIPE_*` and `RESEND_API_KEY` keys are read from config but are
-not present in `.env.example` — add them manually.
+Only `STRIPE_PUBLIC` is exposed to the browser. Keep `STRIPE_SECRET` and
+`STRIPE_WEBHOOK_SECRET` in the hosting dashboard and never commit them. For
+the public Railway demo, register this Stripe test-mode webhook endpoint and
+subscribe it to `payment_intent.succeeded`:
+
+```text
+https://multi-tenant-marketplace-production.up.railway.app/api/webhook/orders/stripe
+```
 
 For Stripe webhooks in local development, forward events to the webhook
 endpoint, e.g. with the Stripe CLI:

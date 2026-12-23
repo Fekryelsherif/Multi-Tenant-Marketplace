@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Tenant\WebhookController;
-use Illuminate\Support\Facades\Mail;
+use App\Http\Controllers\DemoPaymentController;
 use Illuminate\Support\Facades\Route;
 
 
@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/demo/payment', DemoPaymentController::class)->name('demo.payment');
 
 Route::post('/webhooks/stripe', [WebhookController::class, 'handleStripe'])
     ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
