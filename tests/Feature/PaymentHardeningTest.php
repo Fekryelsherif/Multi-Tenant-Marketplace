@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\OfflinePayment;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\OfflinePaymentService;
+use App\Services\OrderService;
 use App\Services\Payments\OfflineAdapter;
 use App\Services\Payments\PaymentService;
 use App\Services\Payments\StripeAdapter;
@@ -454,5 +456,65 @@ class PaymentHardeningTest extends TestCase
 
         $this->assertSame('active', DB::table('tenant_subscriptions')->where('id', $subscriptionId)->value('status'));
         $this->assertSame($endDate, DB::table('tenant_subscriptions')->where('id', $subscriptionId)->value('end_date'));
+    }
+
+    public function test_already_redeemed_coupon_is_not_discounted_again_or_blocking_webhook(): void
+    {
+        DB::table('commission_rates')->insert([
+            'tenant_id' => $this->tenantId, 'rate' => 10,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('vats')->insert([
+            'tenant_id' => $this->tenantId, 'rate' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $couponId = DB::table('coupons')->insertGetId([
+            'tenant_id' => $this->tenantId, 'service_id' => $this->serviceId,
+            'code' => 'DEMO10', 'type' => 'percentage', 'value' => 10,
+            'usage_limit' => 100, 'used' => 1, 'is_active' => true,
+            'starts_at' => now()->subDay(), 'expires_at' => now()->addMonth(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $previousOrderId = $this->makeOrder([
+            'status' => 'paid', 'payment_status' => 'paid', 'discount' => 11,
+            'total_amount' => 99,
+        ]);
+        DB::table('coupon_usages')->insert([
+            'coupon_id' => $couponId, 'order_id' => $previousOrderId,
+            'user_id' => $this->customerId,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        TenantContext::set(Tenant::findOrFail($this->tenantId));
+        $newOrder = app(OrderService::class)->createOrder([
+            'tenant_id' => $this->tenantId,
+            'customer_id' => $this->customerId,
+            'service_id' => $this->serviceId,
+            'provider_id' => $this->providerId,
+            'quantity' => 1,
+            'payment_method' => 'stripe',
+        ]);
+        TenantContext::clear();
+
+        $this->assertSame(0.0, (float) $newOrder->discount);
+        $this->assertSame(110.0, (float) $newOrder->total_amount);
+
+        // A legacy order that was already priced with the redeemed coupon
+        // must still settle after Stripe has collected the discounted total.
+        $legacyOrderId = $this->makeOrder(['discount' => 11, 'total_amount' => 110]);
+        $this->makePayment($legacyOrderId);
+        [$payload, $signature] = $this->signedPayload(
+            $this->intent('order', $legacyOrderId),
+            'evt_coupon_already_used'
+        );
+
+        $result = app(StripeWebhookService::class)->handleWebhook($payload, $signature);
+
+        $this->assertSame(200, $result['status']);
+        $this->assertTrue($result['body']['processed']);
+        $this->assertSame('paid', DB::table('orders')->where('id', $legacyOrderId)->value('payment_status'));
+        $this->assertSame(3, DB::table('wallet_transactions')->where('order_id', $legacyOrderId)->count());
+        $this->assertSame(1, DB::table('coupon_usages')->count());
+        $this->assertSame(1, (int) DB::table('coupons')->where('id', $couponId)->value('used'));
     }
 }

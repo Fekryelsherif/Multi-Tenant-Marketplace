@@ -6,7 +6,6 @@ use App\Events\OrderCreated;
 use App\Events\OrderRefundProcessed;
 use App\Events\OrderRefundRequested;
 use App\Models\CommissionRate;
-use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\Vat;
@@ -20,7 +19,8 @@ class OrderService
     use CalculatesPrice;
     public function __construct(
         protected OrderRepositoryInterface $orderRepo,
-        protected PaymentService $paymentService
+        protected PaymentService $paymentService,
+        protected CouponUsageService $couponUsageService
     ) {}
 
     public function getAll(array $filters = [])
@@ -62,7 +62,11 @@ class OrderService
 
     $vatRate = Vat::where('tenant_id', $service->tenant_id)->value('rate');
 
-    $coupon = Coupon::where('service_id', $service->id)->first();
+    $coupon = $this->couponUsageService->eligibleCouponForOrder(
+        tenantId: (int) $payload['tenant_id'],
+        serviceId: $service->id,
+        customerId: (int) $payload['customer_id']
+    );
 
     $calculated = $this->computePrice(
         basePrice: $service->base_price,
@@ -132,7 +136,12 @@ class OrderService
     $commissionRate = CommissionRate::where('tenant_id', $order->tenant_id)->value('rate') ?? 0;
     $vatRate        = Vat::where('tenant_id', $order->tenant_id)->value('rate') ?? 0;
 
-    $coupon = Coupon::where('service_id', $service->id)->first();
+    $coupon = $this->couponUsageService->eligibleCouponForOrder(
+        tenantId: (int) $order->tenant_id,
+        serviceId: $service->id,
+        customerId: (int) $order->customer_id,
+        excludeOrderId: $order->id
+    );
 
     $price = $this->computePrice(
         basePrice: $basePrice * $quantity,
