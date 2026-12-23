@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Stripe Payment Element Demo — Multi-Tenant Marketplace</title>
     <script src="https://js.stripe.com/v3/"></script>
     <style>
@@ -304,8 +305,10 @@
     }
 
     async function api(path, options = {}) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
         const headers = {
             'Accept': 'application/json',
+            ...(csrfToken ? {'X-CSRF-TOKEN': csrfToken} : {}),
             ...(options.body ? {'Content-Type': 'application/json'} : {}),
             ...(options.headers || {}),
         };

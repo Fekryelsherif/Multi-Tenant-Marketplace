@@ -24,6 +24,8 @@ class DemoPaymentPageTest extends TestCase
             ->assertSee('customer@marketplace.test')
             ->assertSee('4242 4242 4242 4242')
             ->assertSee('publishable-key-sentinel')
+            ->assertSee('name="csrf-token"', false)
+            ->assertSee("'X-CSRF-TOKEN': csrfToken", false)
             ->assertDontSee('server-secret-sentinel')
             ->assertDontSee('webhook-secret-sentinel')
             ->assertHeader('Referrer-Policy', 'no-referrer');
