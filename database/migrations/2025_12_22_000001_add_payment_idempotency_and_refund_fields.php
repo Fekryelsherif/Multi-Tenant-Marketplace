@@ -32,59 +32,23 @@ return new class extends Migration
             });
         }
 
-        Schema::table('payments', function (Blueprint $table) {
-            if (! Schema::hasColumn('payments', 'currency')) {
-                $table->string('currency', 3)->default('EGP');
-            }
-            if (! Schema::hasColumn('payments', 'stripe_refund_id')) {
-                $table->string('stripe_refund_id')->nullable();
-            }
-            if (! Schema::hasColumn('payments', 'refunded_at')) {
-                $table->timestamp('refunded_at')->nullable();
-            }
-        });
+        $this->addColumnIfMissing('payments', 'currency', fn (Blueprint $table) => $table->string('currency', 3)->default('EGP'));
+        $this->addColumnIfMissing('payments', 'stripe_refund_id', fn (Blueprint $table) => $table->string('stripe_refund_id')->nullable());
+        $this->addColumnIfMissing('payments', 'refunded_at', fn (Blueprint $table) => $table->timestamp('refunded_at')->nullable());
 
-        Schema::table('orders', function (Blueprint $table) {
-            if (! Schema::hasColumn('orders', 'payment_data')) {
-                $table->json('payment_data')->nullable();
-            }
-            if (! Schema::hasColumn('orders', 'refund_status')) {
-                $table->string('refund_status')->default('none')->index();
-            }
-            if (! Schema::hasColumn('orders', 'refund_request_data')) {
-                $table->json('refund_request_data')->nullable();
-            }
-            if (! Schema::hasColumn('orders', 'refund_amount')) {
-                $table->decimal('refund_amount', 12, 2)->nullable();
-            }
-            if (! Schema::hasColumn('orders', 'refund_currency')) {
-                $table->string('refund_currency', 3)->default('EGP');
-            }
-            if (! Schema::hasColumn('orders', 'stripe_refund_id')) {
-                $table->string('stripe_refund_id')->nullable();
-            }
-            if (! Schema::hasColumn('orders', 'refunded_at')) {
-                $table->timestamp('refunded_at')->nullable();
-            }
-        });
+        $this->addColumnIfMissing('orders', 'payment_data', fn (Blueprint $table) => $table->json('payment_data')->nullable());
+        $this->addColumnIfMissing('orders', 'refund_status', fn (Blueprint $table) => $table->string('refund_status')->default('none')->index());
+        $this->addColumnIfMissing('orders', 'refund_request_data', fn (Blueprint $table) => $table->json('refund_request_data')->nullable());
+        $this->addColumnIfMissing('orders', 'refund_amount', fn (Blueprint $table) => $table->decimal('refund_amount', 12, 2)->nullable());
+        $this->addColumnIfMissing('orders', 'refund_currency', fn (Blueprint $table) => $table->string('refund_currency', 3)->default('EGP'));
+        $this->addColumnIfMissing('orders', 'stripe_refund_id', fn (Blueprint $table) => $table->string('stripe_refund_id')->nullable());
+        $this->addColumnIfMissing('orders', 'refunded_at', fn (Blueprint $table) => $table->timestamp('refunded_at')->nullable());
 
-        Schema::table('offline_payments', function (Blueprint $table) {
-            if (! Schema::hasColumn('offline_payments', 'requested_by')) {
-                $table->unsignedBigInteger('requested_by')->nullable()->index();
-            }
-            if (! Schema::hasColumn('offline_payments', 'amount')) {
-                $table->decimal('amount', 12, 2)->nullable();
-            }
-            if (! Schema::hasColumn('offline_payments', 'currency')) {
-                $table->string('currency', 3)->default('EGP');
-            }
-            if (! Schema::hasColumn('offline_payments', 'admin_data')) {
-                $table->json('admin_data')->nullable();
-            }
-            if (! Schema::hasColumn('offline_payments', 'paid_at')) {
-                $table->timestamp('paid_at')->nullable();
-            }
-        });
+        $this->addColumnIfMissing('offline_payments', 'requested_by', fn (Blueprint $table) => $table->unsignedBigInteger('requested_by')->nullable()->index());
+        $this->addColumnIfMissing('offline_payments', 'amount', fn (Blueprint $table) => $table->decimal('amount', 12, 2)->nullable());
+        $this->addColumnIfMissing('offline_payments', 'currency', fn (Blueprint $table) => $table->string('currency', 3)->default('EGP'));
+        $this->addColumnIfMissing('offline_payments', 'admin_data', fn (Blueprint $table) => $table->json('admin_data')->nullable());
+        $this->addColumnIfMissing('offline_payments', 'paid_at', fn (Blueprint $table) => $table->timestamp('paid_at')->nullable());
 
         // The status enums must allow the values the payment flow writes.
         // MySQL got them from later ALTERs; SQLite kept the original CHECK
@@ -97,6 +61,18 @@ return new class extends Migration
         } elseif (DB::getDriverName() === 'sqlite') {
             $this->expandSqliteEnumCheck('orders', 'payment_status', ['unpaid', 'pending', 'paid', 'refunded', 'failed']);
             $this->expandSqliteEnumCheck('offline_payments', 'status', ['pending', 'paid', 'rejected', 'approved', 'cancelled', 'refunded']);
+        }
+    }
+
+    /**
+     * Add one column per ALTER statement. TiDB is stricter than MySQL
+     * about multi-specification ALTERs, and separate statements also make
+     * a partially applied migration safe to re-run.
+     */
+    private function addColumnIfMissing(string $table, string $column, callable $definition): void
+    {
+        if (! Schema::hasColumn($table, $column)) {
+            Schema::table($table, $definition);
         }
     }
 

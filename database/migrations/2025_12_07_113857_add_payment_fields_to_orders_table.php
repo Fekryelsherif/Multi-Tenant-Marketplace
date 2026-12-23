@@ -8,14 +8,31 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
+     *
+     * TiDB rejects an ALTER that positions a new column after another
+     * column added in the same statement, so add each column in its own
+     * Schema::table call. The hasColumn guards also make the migration
+     * safe to re-run after a partially applied attempt.
      */
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->string('notes')->nullable()->after('total_amount');
-            $table->enum('payment_method', ['stripe', 'offline'])->default('stripe')->after('notes');
-            $table->enum('payment_status', ['unpaid', 'paid'])->default('unpaid')->after('payment_method');
-        });
+        if (! Schema::hasColumn('orders', 'notes')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->string('notes')->nullable()->after('total_amount');
+            });
+        }
+
+        if (! Schema::hasColumn('orders', 'payment_method')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->enum('payment_method', ['stripe', 'offline'])->default('stripe')->after('notes');
+            });
+        }
+
+        if (! Schema::hasColumn('orders', 'payment_status')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->enum('payment_status', ['unpaid', 'paid'])->default('unpaid')->after('payment_method');
+            });
+        }
     }
 
     /**
@@ -23,9 +40,12 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-          $table->dropColumn(['payment_method', 'payment_status','notes']);
-
-        });
+        foreach (['payment_status', 'payment_method', 'notes'] as $column) {
+            if (Schema::hasColumn('orders', $column)) {
+                Schema::table('orders', function (Blueprint $table) use ($column) {
+                    $table->dropColumn($column);
+                });
+            }
+        }
     }
 };
