@@ -17,6 +17,45 @@ dashboards.
 > Laravel's default welcome page and Vite asset scaffolding; the API is
 > designed to be consumed by a separate web or mobile client.
 
+## Live Demo
+
+Try the deployed API in Swagger:
+
+- **API:** https://multi-tenant-marketplace-production.up.railway.app
+- **Swagger:** https://multi-tenant-marketplace-production.up.railway.app/api/documentation
+
+This is an **interactive sandbox** with demo-only data. You can log in,
+browse each tenant's catalog, create an offline order, and open a support
+ticket. Shared demo data may be changed by other visitors or reset; it
+contains no real business or payment data. The first request may take longer
+while the free Railway service wakes up.
+
+All demo accounts use the password `Demo@Marketplace2026!`.
+
+| Tenant | Role | Email |
+| --- | --- | --- |
+| Demo Alpha | Tenant Admin | `tenant-admin@marketplace.test` |
+| Demo Alpha | Service Provider | `provider@marketplace.test` |
+| Demo Alpha | Customer | `customer@marketplace.test` |
+| Demo Beta | Tenant Admin | `beta-admin@marketplace.test` |
+| Demo Beta | Service Provider | `beta-provider@marketplace.test` |
+| Demo Beta | Customer | `beta-customer@marketplace.test` |
+
+To try it:
+
+1. Open Swagger and execute `POST /api/auth/login` with one of the demo
+   accounts above.
+2. Copy the returned Sanctum token, click **Authorize**, and enter it as the
+   Bearer token.
+3. Compare the Alpha and Beta accounts to see tenant isolation: each tenant
+   sees only its own categories, services, orders, and invoices.
+4. As an Alpha or Beta customer, create an order with
+   `payment_method: "offline"` and open a support ticket.
+
+> **Payment note:** Stripe is implemented in the backend but is **not enabled
+> with live/test credentials in this public demo**, so card payment has not
+> been live-tested here. The offline order flow is available to try.
+
 ## Highlights
 
 - **Shared-database multi-tenancy** — tenant-owned models use a

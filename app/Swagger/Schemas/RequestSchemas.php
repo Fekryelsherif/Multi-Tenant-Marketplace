@@ -13,8 +13,8 @@ namespace App\Swagger\Schemas;
  *     @OA\Property(property="phone", type="string", example="+201000000000"),
  * )
  * @OA\Schema(schema="LoginRequest", type="object", title="LoginRequest", required={"email","password"},
- *     @OA\Property(property="email", type="string", format="email", example="user@example.test"),
- *     @OA\Property(property="password", type="string", format="password", example="ChangeMe@123"),
+ *     @OA\Property(property="email", type="string", format="email", example="customer@marketplace.test"),
+ *     @OA\Property(property="password", type="string", format="password", example="Demo@Marketplace2026!"),
  * )
  * @OA\Schema(schema="ForgotPasswordRequest", type="object", title="ForgotPasswordRequest", required={"email"},
  *     @OA\Property(property="email", type="string", format="email", example="user@example.test"),
