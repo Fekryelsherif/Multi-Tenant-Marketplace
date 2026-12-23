@@ -53,18 +53,18 @@ To try it:
 4. As an Alpha or Beta customer, create an order with
    `payment_method: "offline"` and open a support ticket.
 5. Open the **Stripe Payment Element demo**, log in as a demo customer, and
-   create or select an unpaid Stripe order. When Stripe test credentials are
-   configured for the deployment, pay with test card
-   `4242 4242 4242 4242`, any future expiry date, and any CVC.
+   create or select an unpaid Stripe order. Pay in Stripe test mode with
+   test card `4242 4242 4242 4242`, any future expiry date, and any CVC.
+   Never use a real card in this public demo.
 
-> **Payment note:** The Payment Element page and backend flow are deployed,
-> but Stripe test keys and the webhook signing secret still have to be
-> configured in the Railway environment before card payment can be completed
-> in this public demo. Until that configuration and a real Stripe test-mode
-> transaction are verified, card payment should not be described as
-> live-tested here. The offline order flow is available to try now. Card
-> details are collected by Stripe and never pass through Laravel; the signed
-> webhook remains the source of truth for marking an order paid.
+> **Payment note:** Stripe test mode is configured for this demo and the
+> complete order flow has been live-tested: Payment Element confirmation,
+> signed `payment_intent.succeeded` webhook delivery, order settlement,
+> wallet transactions, invoice creation, duplicate-webhook idempotency,
+> and a full Stripe refund with local wallet/invoice reversal. Card details
+> are collected by Stripe and never pass through Laravel; the signed webhook
+> remains the source of truth for marking an order paid. This is a test-mode
+> sandbox, not a live-money production deployment.
 
 ## Highlights
 
