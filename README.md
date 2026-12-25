@@ -240,25 +240,25 @@ Versions are the constraints declared in `composer.json` / `package.json`.
 
 | Layer | Technology |
 | --- | --- |
-| Language | PHP `^8.1` |
-| Framework | Laravel `^10.10` |
-| API auth | Laravel Sanctum `^3.3` (personal access tokens) |
+| Language | PHP `^8.3` |
+| Framework | Laravel `^13.0` |
+| API auth | Laravel Sanctum `^4.0` (personal access tokens) |
 | Database | MySQL by default (`DB_CONNECTION=mysql`); one migration uses MySQL-specific `ENUM` alteration |
 | Payments | Stripe PHP SDK `^19.0` (PaymentIntents + webhooks) |
 | PDF | barryvdh/laravel-dompdf `^3.1` |
 | Mail | Laravel mail (SMTP by default); Resend transport available via `resend/resend-laravel ^1.0` |
 | Broadcasting | Pusher (`pusher/pusher-php-server ^7.2`, `pusher-js ^8.4`, Laravel Echo `^2.2`) — see limitations |
 | HTTP client | Guzzle `^7.2` |
-| API docs | L5-Swagger `^8.6` (OpenAPI annotations in `app/Swagger`) |
+| API docs | L5-Swagger `^12.0` (OpenAPI annotations in `app/Swagger`) |
 | Frontend assets | Vite `^5.0`, laravel-vite-plugin `^1.0`, Axios `^1.6` (scaffolding only) |
-| Testing | PHPUnit `^10.1`, Mockery `^1.4`, Faker `^1.9` |
-| Dev tools | Laravel Pint `^1.0`, Sail `^1.18`, Tinker `^2.8` |
+| Testing | PHPUnit `^12.0`, Mockery `^1.4`, Faker `^1.9` |
+| Dev tools | Laravel Pint `^1.0`, Sail `^1.18`, Tinker `^3.0` |
 
 ## Getting Started
 
 ### Prerequisites
 
-- PHP 8.1+ with the extensions Laravel 10 requires (including `pdo_mysql`)
+- PHP 8.3+ with the extensions Laravel 13 requires (including `pdo_mysql`)
 - Composer
 - MySQL 8 (or MariaDB)
 - Node.js + npm (only if you want to build the Vite assets)
@@ -319,8 +319,7 @@ php artisan serve
 ```
 
 Then visit `http://localhost:8000/api/documentation`. The generated JSON is
-served from `/docs?api-docs.json`. Set `L5_SWAGGER_CONST_HOST` in `.env` to
-the public API base URL when deploying, and use the **Authorize** button with
+served from `/docs?api-docs.json` with a same-origin server URL (`/`). Use the **Authorize** button with
 a Sanctum bearer token for protected endpoints.
 
 ### Frontend assets (optional)
@@ -508,7 +507,7 @@ vendor/bin/phpunit
 
 ## Deployment preparation
 
-A `Dockerfile` (serversideup PHP 8.2 FPM + Nginx, port 8080) and
+A `Dockerfile` (serversideup PHP 8.3 FPM + Nginx, port 8080) and
 `.dockerignore` are included. Set secrets only in the hosting dashboard:
 `APP_KEY`, database credentials, Stripe keys/webhook secret, admin and demo
 account variables from `.env.example`. Demo/admin seeders are idempotent and
