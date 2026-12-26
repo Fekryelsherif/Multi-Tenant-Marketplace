@@ -1,5 +1,9 @@
 # Multi-Tenant Marketplace API
 
+[![Tests](https://github.com/Fekryelsherif/Multi-Tenant-Marketplace/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Fekryelsherif/Multi-Tenant-Marketplace/actions/workflows/tests.yml)
+
+[Swagger](https://multi-tenant-marketplace-production.up.railway.app/api/documentation) · [CI](https://github.com/Fekryelsherif/Multi-Tenant-Marketplace/actions/workflows/tests.yml)
+
 An API-first, multi-tenant marketplace backend built with Laravel. A platform
 operator (super admin) hosts multiple tenants; each tenant has its own admin,
 service providers, customers, categories, services, coupons, commission and
